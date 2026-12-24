@@ -1,0 +1,99 @@
+/* The title page. Every rule lives inside .landing, and every class starts with l- */
+.landing { overflow: hidden; background: #2c2a86; touch-action: manipulation; perspective: 1100px; perspective-origin: 50% 40%; }
+.landing .l-probe { position: absolute; visibility: hidden; width: 0; height: 0; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
+.landing .l-title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }   /* for screen readers; the logo is a picture */
+.landing .ly { position: absolute; left: 50%; top: 0; width: 0; height: 0; pointer-events: none; transform-origin: 0 var(--floor); will-change: transform; }
+.landing canvas { position: absolute; display: block; pointer-events: none; }
+.landing .l-line svg { position: absolute; top: 0; overflow: visible; }
+.landing .l-joy { opacity: 0; }
+
+/* ---------- the two tickets and the settings button ---------- */
+.landing .l-ticket, .landing .l-cog { position: absolute; padding: 0; margin: 0; border: 0; background: none; box-shadow: none; color: #fffdf6; }
+.landing .l-ticket { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; font-family: "Lilita One", ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", sans-serif; font-weight: 400; transition: scale .12s, translate .12s; }
+.landing .l-ticket b, .landing .l-ticket small { position: relative; display: block; white-space: nowrap; line-height: 1; }
+.landing .l-ticket b { font-weight: 400; font-size: calc(var(--u) * 29); -webkit-text-stroke: calc(var(--u) * 6) #2e1a17; paint-order: stroke fill; letter-spacing: .01em; }
+.landing .l-ticket small { margin: calc(var(--u) * 2) 0 calc(var(--u) * 7); padding: calc(var(--u) * 3) calc(var(--u) * 9); border-radius: 99px; background: rgba(46, 26, 23, .82); font: 600 calc(var(--u) * 13.5)/1.1 Fredoka, ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", sans-serif; }
+.landing .l-adv { rotate: -1.8deg; } .landing .l-hor { rotate: 1.8deg; }
+.landing .l-ticket:active { scale: .94; translate: 0 5px; filter: brightness(1.08); }
+.landing .l-cog { transition: scale .12s, rotate .2s; } .landing .l-cog:active { scale: .88; rotate: 40deg; }
+.landing .l-ticket:focus-visible, .landing .l-cog:focus-visible { outline: 4px solid #fffdf6; outline-offset: 5px; border-radius: 18px; }
+
+/* ---------- the preview edition ---------- */
+.landing .l-preview { position: absolute; padding: calc(var(--u) * 5) calc(var(--u) * 11) calc(var(--u) * 6); background: #ff7d6b; color: #fffdf6; border: calc(var(--u) * 3) solid #2e1a17; border-radius: calc(var(--u) * 7); box-shadow: 0 0 0 calc(var(--u) * 3) #fffdf7, 0 calc(var(--u) * 6) calc(var(--u) * 7) rgba(14, 8, 44, .5); font: 400 calc(var(--u) * 16)/1 "Lilita One", ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", sans-serif; letter-spacing: .03em; rotate: -5deg; }
+
+/* ---------- unfolding ---------- */
+.landing.l-first { --pace: 1; } .landing.l-again { --pace: .32; }
+.landing.l-first .l-book { animation: l-book .5s cubic-bezier(.2, .9, .3, 1.15) both; }
+.landing.l-first .l-up { animation: l-up .62s cubic-bezier(.25, .8, .35, 1) both calc(var(--t) * 1s); }
+.landing.l-first .l-side { animation: l-pop .5s ease-out both calc(var(--t) * 1s); }
+.landing.l-first .l-hero, .landing.l-again .l-hero { animation: l-spring .62s ease-out both calc(var(--t) * var(--pace) * 1s); }
+.landing.l-first .l-foe, .landing.l-again .l-foe { animation: l-peek .55s ease-out both calc(var(--t) * var(--pace) * 1s); }
+.landing.l-first .l-sprite, .landing.l-again .l-sprite { animation: l-fly .7s cubic-bezier(.3, .7, .3, 1) both calc(var(--t) * var(--pace) * 1s); }
+.landing.l-first .l-letter, .landing.l-again .l-letter { animation: l-drop .62s ease-out both calc(var(--t) * var(--pace) * 1s); }
+.landing.l-first .l-cloud, .landing.l-first .l-tag { animation: l-drop .62s ease-out both calc(var(--t) * 1s); }
+.landing.l-first .l-ticket, .landing.l-again .l-ticket { animation: l-flop .5s ease-out both calc(1.1s * var(--pace)); transform-origin: 50% 0; }
+.landing.l-first .l-hor, .landing.l-again .l-hor { animation-delay: calc(1.22s * var(--pace)); }
+.landing.l-first .l-line path, .landing.l-again .l-line path { stroke-dasharray: 100; animation: l-draw .75s cubic-bezier(.5, .1, .4, 1) both calc(var(--t) * var(--pace) * 1s); }
+.landing.l-first .l-cog { animation: l-pop .4s ease-out both 1.3s; }
+@keyframes l-book { 0% { transform: translateY(40%) scale(.2, .3); opacity: 0; } 30% { opacity: 1; } }
+@keyframes l-up { 0% { transform: rotateX(-92deg); opacity: 0; } 8% { opacity: 1; } 55% { transform: rotateX(9deg); } 78% { transform: rotateX(-4deg); } 100% { transform: none; opacity: 1; } }
+@keyframes l-pop { 0% { transform: scale(0); } 60% { transform: scale(1.1); } 80% { transform: scale(.97); } }
+@keyframes l-spring { 0% { transform: scale(.7, 0); } 38% { transform: scale(.9, 1.14); } 60% { transform: scale(1.06, .93); } 80% { transform: scale(.985, 1.02); } }
+@keyframes l-peek { 0% { transform: translateY(80px); opacity: 0; } 1% { opacity: 1; } 60% { transform: translateY(-9px); } }
+@keyframes l-fly { 0% { transform: translate(var(--dx), var(--dy)) scale(0) rotate(-200deg); } 70% { transform: translate(0, 0) scale(1.18) rotate(12deg); } }
+@keyframes l-draw { 0% { stroke-dashoffset: 100; opacity: 0; } 4% { opacity: 1; } 100% { stroke-dashoffset: 0; } }
+@keyframes l-drop { 0% { transform: translateY(-320px) rotate(calc(var(--way, 1) * 5deg)); } 52% { transform: translateY(9px) rotate(calc(var(--way, 1) * -2.6deg)); } 76% { transform: translateY(-5px) rotate(calc(var(--way, 1) * 1.4deg)); } }
+@keyframes l-flop { 0% { transform: translateY(-26px) rotateX(80deg) scale(.9); opacity: 0; } 25% { opacity: 1; } 60% { transform: rotateX(-12deg) scale(1.03); } }
+
+/* ---------- gentle life ---------- */
+.landing .l-letter { transform-origin: 50% 0; }
+.landing:not(.l-first):not(.l-again) .l-letter { animation: l-sway var(--slow, 4s) ease-in-out infinite; }
+.landing:not(.l-first):not(.l-again) .l-letter.l-open { animation: l-sway var(--slow, 4s) ease-in-out infinite, l-open 5.6s linear infinite; }
+.landing:not(.l-first):not(.l-again) .l-letter.l-joy { animation: l-sway var(--slow, 4s) ease-in-out infinite, l-blink 5.6s linear infinite; }
+.landing .l-snout { transform-origin: 50% -900%; }
+.landing .l-letter.l-open { transform: translate(calc(var(--lx, 0px) * .75), calc(var(--ly, 0px) * .75)); }   /* eyes follow the finger */
+.landing .l-head { transform: translate(calc(var(--lx, 0px) * .5), calc(var(--ly, 0px) * .4)); }
+.landing .l-head.l-open, .landing .l-head.l-joy { transform: translate(var(--lx, 0px), var(--ly, 0px)); }
+.landing .l-head.l-ears { transform: translate(calc(var(--lx, 0px) * .2), calc(var(--ly, 0px) * .5)); }
+.landing .l-cloud canvas { transform-origin: 50% 0; animation: l-sway 6s ease-in-out infinite; --way: 1; }
+.landing .l-charm { animation: l-charm 2.6s ease-in-out infinite, l-breathe 3.4s ease-in-out infinite; }
+.landing .l-body { animation: l-squash 3.4s ease-in-out infinite; }
+.landing .l-head { animation: l-nod 6.8s ease-in-out infinite, l-breathe 3.4s ease-in-out infinite; }
+.landing .l-head.l-open { animation: l-nod 6.8s ease-in-out infinite, l-breathe 3.4s ease-in-out infinite, l-open 4.7s linear infinite; }
+.landing .l-head.l-joy { animation: l-nod 6.8s ease-in-out infinite, l-breathe 3.4s ease-in-out infinite, l-blink 4.7s linear infinite; }
+.landing .l-wand { animation: l-wave 3.4s ease-in-out infinite, l-breathe 3.4s ease-in-out infinite; }
+.landing .l-tail { animation: l-wag .9s ease-in-out infinite; }
+.landing .l-ears { animation: l-nod 6.8s ease-in-out infinite .18s, l-breathe 3.4s ease-in-out infinite .16s; }
+.landing .l-paw { animation: l-hello 1.7s ease-in-out infinite, l-breathe 3.4s ease-in-out infinite; }
+.landing .l-sprite { --beat: 3s; } .landing .l-wind { --beat: 3.7s; } .landing .l-water { --beat: 3.3s; }
+.landing .l-sprite .l-open { animation: l-float var(--beat) ease-in-out infinite, l-open calc(var(--beat) * 1.7) linear infinite; }
+.landing .l-sprite .l-joy { animation: l-float var(--beat) ease-in-out infinite, l-blink calc(var(--beat) * 1.7) linear infinite; }
+.landing .l-foe .l-open { animation: l-hide 8s ease-in-out infinite, l-open 5.3s linear infinite; }
+.landing .l-foe .l-joy { animation: l-hide 8s ease-in-out infinite, l-blink 5.3s linear infinite; }
+.landing .l-foe ~ .l-foe canvas { animation-delay: -3.4s, -2s; }
+@keyframes l-sway { 0%, 100% { rotate: calc(var(--way) * .9deg); } 50% { rotate: calc(var(--way) * -.9deg); } }
+@keyframes l-charm { 0%, 100% { rotate: 9deg; } 50% { rotate: -9deg; } }
+@keyframes l-nod { 0%, 100% { rotate: -1.4deg; } 50% { rotate: 1.8deg; } }
+@keyframes l-breathe { 0%, 100% { translate: 0 0; } 50% { translate: 0 2.4px; } }
+@keyframes l-squash { 0%, 100% { scale: 1 1; } 50% { scale: 1.014 .982; } }
+@keyframes l-wave { 0%, 100% { rotate: -2.4deg; } 50% { rotate: 3deg; } }
+@keyframes l-wag { 0%, 100% { rotate: -9deg; } 50% { rotate: 12deg; } }
+@keyframes l-hello { 0%, 100% { rotate: -5deg; } 50% { rotate: 8deg; } }
+@keyframes l-float { 0%, 100% { translate: 0 4px; rotate: -3deg; } 50% { translate: 0 -5px; rotate: 3deg; } }
+@keyframes l-hide { 0%, 62%, 100% { translate: 0 0; } 70%, 84% { translate: 0 40px; } 91% { translate: 0 -5px; } }
+@keyframes l-open { 0%, 94%, 98%, 100% { opacity: 1; } 94.1%, 97.9% { opacity: 0; } }
+@keyframes l-blink { 0%, 94%, 98%, 100% { opacity: 0; } 94.1%, 97.9% { opacity: 1; } }
+
+/* ---------- a tap ---------- */
+.landing.landing .l-hop { animation: l-hop .8s ease-out; }
+.landing.landing .l-hop .l-open { opacity: 0; animation: none; } .landing.landing .l-hop .l-joy { opacity: 1; animation: none; }
+@keyframes l-hop { 0%, 100% { transform: none; } 14% { transform: scale(1.08, .88); } 36% { transform: translateY(-26px) scale(.95, 1.08); } 58% { transform: scale(1.06, .92); } 74% { transform: translateY(-7px); } 88% { transform: scale(1.01, .99); } }
+.landing .l-puff { position: absolute; width: 0; height: 0; pointer-events: none; }
+.landing .l-puff i { position: absolute; width: 15px; height: 15px; margin: -8px; border-radius: 50%; border: 2.5px solid #2e1a17; animation: l-puff .6s cubic-bezier(.15, .7, .4, 1) both; }
+@keyframes l-puff { 0% { transform: scale(.3); } 70% { opacity: 1; } 100% { transform: translate(var(--x), var(--y)) scale(.5); opacity: 0; } }
+
+.landing .l-woof { position: absolute; padding: 7px 13px 8px; border: 3.5px solid #2e1a17; border-radius: 18px 18px 18px 4px; background: #fffdf7; color: #2e1a17; box-shadow: 0 5px 8px rgba(14, 8, 44, .4); font: 400 21px/1 "Lilita One", ui-rounded, "Arial Rounded MT Bold", "Trebuchet MS", sans-serif; pointer-events: none; transform-origin: 0 100%; animation: l-woof 1s ease-out both; }
+@keyframes l-woof { 0% { transform: scale(0) rotate(-20deg); } 22% { transform: scale(1.2) rotate(4deg); } 36%, 80% { transform: scale(1) rotate(-3deg); opacity: 1; } 100% { transform: scale(.8) translateY(-14px); opacity: 0; } }
+
+.landing.l-off * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .landing.landing * { animation: none !important; transition: none !important; } }

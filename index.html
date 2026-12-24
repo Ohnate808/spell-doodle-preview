@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spell Doodle</title>
+<meta name="claude:search" content="A cozy paper-craft puzzle game for phones. Draw a line from your little puppy wizard, mix fire, water and wind, and beat each board before the clock runs out. This is an early preview for playtesters.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#2e2a80">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Spell Doodle">
+<meta property="og:title" content="Spell Doodle">
+<meta property="og:description" content="A cozy paper-craft puzzle game for phones. Draw a line from your little puppy wizard, mix fire, water and wind, and beat each board before the clock runs out. This is an early preview for playtesters.">
+<meta property="og:image" content="https://ohnate808.github.io/spell-doodle-preview/icons/share.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="landing.css">
+</head>
+<body>
+<div class="app" id="app">
+
+  <section class="screen landing" id="landing"></section>
+
+  <section class="screen map" id="map" hidden>
+    <div class="scroll" id="scroll">
+      <div class="world" id="world">
+        <div id="worldArt"></div>
+        <svg class="walked" id="walked" aria-hidden="true"></svg>
+        <div id="levels"></div>
+        <div class="token" id="token" aria-hidden="true"></div>
+      </div>
+    </div>
+    <header class="bar">
+      <button class="round" id="mapBack" aria-label="Back to the title page"></button>
+      <h2 id="worldName"></h2>
+      <div class="total" id="total"></div>
+      <button class="round book" id="mapBook" aria-label="Spell book"></button>
+    </header>
+    <div class="overlay" id="mapOverlay" hidden></div>
+  </section>
+
+  <section class="screen game" id="game" hidden>
+    <canvas id="board"></canvas>
+    <div class="top" id="top">
+      <header class="hud">
+        <div class="tag">
+          <h2 id="name"></h2>
+          <div class="hearts" id="hearts"></div>
+        </div>
+        <div class="turns"><b id="turns"></b><span id="turnsWord"></span></div>
+        <button class="round book" id="gameBook" aria-label="Spell book"></button>
+        <button class="round" id="pause" aria-label="Pause"></button>
+      </header>
+      <div class="status">
+        <div class="glass" id="glass" aria-hidden="true"></div>
+        <div class="clock" id="clock"><i id="clockFill"></i></div>
+        <div class="pips" id="pips"></div>
+      </div>
+    </div>
+    <div class="banner" id="banner" hidden></div>
+    <div class="safe" id="safe"></div>
+    <div class="overlay" id="gameOverlay" hidden></div>
+  </section>
+
+  <div class="overlay" id="landingOverlay" hidden></div>
+  <div class="turnme"><i aria-hidden="true"></i><span>Turn your phone upright to play!</span></div>
+  <div class="curtain" id="curtain" aria-hidden="true" hidden><i></i><i></i></div>
+</div>
+
+<script src="edition.js"></script>
+<script src="engine.js"></script>
+<script src="levels.js"></script>
+<script src="horde.js"></script>
+<script src="art.js"></script>
+<script src="creatures.js"></script>
+<script src="scene.js"></script>
+<script src="audio.js"></script>
+<script src="tutorial.js"></script>
+<script src="landing.js"></script>
+<script src="render.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
