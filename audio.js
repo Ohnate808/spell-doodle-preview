@@ -991,6 +991,9 @@
       if (n > 1) note("musicbox", P(n + 5), t + 0.03, Math.min(0.2, 0.05 * n));
       if (n > 3) drum("triangle", t, 0.1);
     },
+    fetch(t, o) { const k = Math.min(6, o.n | 0); drum("pop", t, 0.4, 1.3); note("musicbox", P(3 + k), t, 0.3); note("musicbox", P(5 + k), t + 0.07, 0.32); yip(P(5), t + 0.05, 0.1, 0.4, 0.6); },
+    lit(t) { air([900, 4200], 0.8, t, 0.36, 0.5); drum("rustle", t, 0.4, 1.7); note("bells", P(6), t + 0.12, 0.22); },
+    boom(t) { drum("kick", t, 0.95, 0.8); drum("box", t, 0.6, 0.6); air([3000, 300], 0.8, t, 0.5, 0.7); [4, 7, 9, 11].forEach((k, i) => note("bells", P(k), t + 0.08 + i * 0.05, 0.26)); drum("rustle", t + 0.12, 0.5, 1.5); },
     mark(t, o) { drum("pat", t + 0.02, 0.42, 0.9); note("kalimba", P((HOME[o.element] | 0) - 2), t + 0.02, 0.3); },
     react(t, o) {
       const s = o.spell || "steam", n = HOME[s];
@@ -1087,7 +1090,7 @@
   const MIX = {
     tap: 0.94, back: 0.71, open: 0.71, close: 0.75, page: 1.15, pin: 1.07, locked: 1.1, unlockLand: 0.55, step: 0.98,
     pick: 0.84, launch: 0.7, touch: 0.73, mark: 0.89, react: 0.79, fizzle: 1.35, tick: 1.55, timeUp: 0.84, hit: 0.75,
-    weak: 1.64, defeat: 0.63, jump: 1.38, win: 0.55, star: 0.58, lose: 0.48, heal: 0.57, hurt: 0.76, roundStart: 0.69,
+    weak: 1.64, fetch: 0.8, lit: 0.9, boom: 0.75, defeat: 0.63, jump: 1.38, win: 0.55, star: 0.58, lose: 0.48, heal: 0.57, hurt: 0.76, roundStart: 0.69,
     newBest: 0.84, gift: 0.71, bark: 1.75, giggle: 1.7,
   };
 

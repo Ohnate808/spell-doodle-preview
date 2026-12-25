@@ -13,6 +13,7 @@ const Renderer = (function () {
   let canvas, ctx, background, width = 0, height = 0, dpr = 1, scale = 1, offX = 0, offY = 0, top = 0, bottom = 0;
   let land = 1, ambient = null;
   let sprites = new Map(), warm = [];   // warm: sprites to paint ahead of time, one per frame
+  let treats = [], rockets = [];
   let views = [], ghosts = [], parts = [], pops = [];
   let shake = 0, time = 0, attackT = -1, info = null, mageCast = 0, demo = null;
   let slow = 0, zoom = 0, zoomAt = null;   // the little slow-motion moment on the winning hit
@@ -70,7 +71,8 @@ const Renderer = (function () {
     window.addEventListener("resize", () => resize());
   }
   // t and b are the pixels covered by the top bar and by the phone's home bar. place = the land.
-  function resize(t, b, place) {
+  function resize(t, b, place, tint) {
+    if (tint) background.style.filter = tint;
     if (t === undefined) { t = top; b = bottom; }
     if (place && place !== land) { land = place; width = 0; dropSprites(); }
     const box = canvas.parentNode, w = box.clientWidth, h = box.clientHeight;
@@ -104,15 +106,18 @@ const Renderer = (function () {
 
   function setLevel(state, showDemo) {
     views = state.enemies.map((e) => ({
-      id: e.id, type: e.type, x: e.x, y: e.y, hp: e.hp, bar: e.hp, mark: e.mark, markT: 1, alive: true,
+      id: e.id, type: e.look || e.type, x: e.x, y: e.y, hp: e.hp, bar: e.hp, max: e.maxHp, r: e.r, boss: e.boss,
+      traits: e.traits ? e.traits.slice() : null, badge: e.type, next: e.costumes ? e.costumes[(e.costume + 1) % e.costumes.length] : null, mark: e.mark, markT: 1, alive: true,
       squash: 0, mood: null, moodT: 0, jump: null, seed: Math.random() * 9, born: -0.12 - e.id * 0.07,
     }));
     ghosts = []; parts = []; pops = [];
     shake = 0; attackT = -1; info = null; mageCast = 0; show = null; slow = 0; zoom = 0; hits = 0;
-    demo = showDemo && state.level.solution ? { level: state.level, casts: state.level.solution[0].map(([el, pts]) =>
-      [el, pts.map((q) => (Array.isArray(q) ? q : [state.enemies[q.e].x, state.enemies[q.e].y]))]) } : null;
+    demo = null; joy = puzzled = 0;
+    if (showDemo) startDemo(state);
+    treats = state.bones.map((b) => ({ x: b.x, y: b.y, t: b.got ? 9 : -1 }));
+    rockets = state.booms.map((b) => ({ x: b.x, y: b.y, lit: false, gone: b.gone }));
     warm = [];
-    for (const type of new Set(views.map((v) => v.type))) for (const mood of ["open", "joy", "hurt", "meh"]) warm.push([type, mood]);
+    for (const type of new Set(views.flatMap((v) => (v.next ? [v.type, v.next] : [v.type])))) for (const mood of ["open", "joy", "hurt", "meh"]) warm.push([type, mood]);
   }
   const face = (type, mood, cracked) => sprite([land, type, mood, cracked ? 1 : 0].join(), () => {
     const c = creature(type);
@@ -120,7 +125,25 @@ const Renderer = (function () {
   });
 
   // ---------- effects ----------
-  function pop(x, y, text, size, color, life) { pops.push({ x, y, text, size, color, life: life || 0.9, t: 0 }); }
+  // Messages never cover each other: a new one moves up, or down, until it has room.
+  function pop(x, y, text, size, color, life, icon) {
+    ctx.font = `${size}px ${FONT}`;
+    const half = ctx.measureText(text).width / 2 + (icon ? 22 : 8), tall = size * 0.62;
+    x = clamp(x, half, E.W - half); y = Math.max(topRow(), y);
+    const clash = (at) => pops.some((p) => p.t < p.life * 0.75 && Math.abs(p.x - x) < p.half + half && Math.abs(p.y - at) < p.tall + tall);
+    for (let i = 1, base = y; i < 24 && clash(y); i++) y = base - i * 9 >= topRow() ? base - i * 9 : base + i * 9;
+    pops.push({ x, y, half, tall, text, size, color, icon, life: life || 0.9, t: 0 });
+  }
+  const topRow = () => Math.max(40, (top - offY) / scale + 18);   // just under the clock
+  // The first of these spots that covers no creature, or the last one.
+  const roomy = (spots, wide) => spots.find(([x, y]) => y >= topRow() && x > wide && x < E.W - wide &&
+    !views.some((o) => o.alive && !o.faded && Math.abs(o.x - x) < 34 * (o.boss ? 1.6 : 1) + wide && y > o.y - 62 * (o.boss ? 1.6 : 1) && y < o.y + 48 * (o.boss ? 1.5 : 1)));
+  // Where a message about a creature goes: above its badge, or else under or beside it.
+  function beside(v) {
+    const k = v.boss ? 1.7 : 1, spots = [[v.x, v.y - 76 * k], [v.x, v.y + 62 * k], [v.x + 92 * k, v.y], [v.x - 92 * k, v.y], [v.x, v.y - 100 * k]];
+    const [x, y] = roomy(spots, 40) || (v.y - 76 * k >= topRow() ? spots[0] : spots[1]);
+    return { x, y };
+  }
   function burst(x, y, color, n, speed, size) {
     for (let i = 0; i < n && parts.length < 170; i++) {
       const a = (i / n) * TAU + Math.random() * 0.6, v = speed * (0.5 + Math.random() * 0.7);
@@ -151,16 +174,23 @@ const Renderer = (function () {
   function onEvents(events) {
     for (const ev of events) {
       const v = views[ev.id], spell = SPELLS[ev.spell];
-      if (ev.type === "launched") { demo = null; mageCast = 1; splash(ev.x, ev.y, ev.spell, 5, 60, 4); }
+      if (ev.type === "launched") { endDemo(); mageCast = 1; splash(ev.x, ev.y, ev.spell, 5, 60, 4); }
       else if (ev.type === "touched") { v.squash = 0.45; splash(v.x, v.y, ev.spell, 7, 95, 4.5); }
+      else if (ev.type === "fetched") {
+        treats[ev.bone].t = 0;
+        pop(ev.x, ev.y - 8, ev.left ? "Yum!" : treats.length > 1 ? "All treats!" : "Yum!", ev.left ? 23 : 27, "#ffd23d", 1);
+        burst(ev.x, ev.y, "#fff6e0", 9, 110, 6);
+      }
+      else if (ev.type === "lit") { rockets[ev.boom].lit = true; pop(ev.x, ev.y - 20, "Lit!", 24, "#ff9a3c", 0.9); ring(ev.x, ev.y, "#ffd23d", 44); }
       else if (ev.type === "marked") { v.mark = ev.element; v.markT = 0; }
       else if (ev.type === "reacted") {
         if (v) v.mark = null;
-        pop(ev.x, ev.y - 10, spell.name + "!", 27, spell.color, 1.15);
+        const at = v ? beside(v) : { x: ev.x, y: ev.y - 26 };
+        pop(at.x, at.y, spell.name + "!", 27, spell.color, 1.15);
         splash(ev.x, ev.y, ev.spell, 14, 135, 7);
         ring(ev.x, ev.y, spell.color, 38);
       } else if (ev.type === "stopped") {
-        pop(ev.x, ev.y - 8, "Fizzle!", 18, "#b3aaa4", 1);
+        pop(ev.x, ev.y - 8, ev.wall ? "Bonk!" : "Fizzle!", ev.wall ? 23 : 18, "#b3aaa4", 1);
         burst(ev.x, ev.y, "#8f8781", 9, 80, 6);
         parts.push({ cross: true, x: ev.x, y: ev.y, t: 0, life: 0.8 });
       }
@@ -178,7 +208,7 @@ const Renderer = (function () {
         trail, at: 0, time: 0.34 + trail.len / 1500,
         hits: events.filter((e) => e.line === line),
       })),
-      after: events.filter((e) => e.type === "moved"),
+      after: events.filter((e) => e.type === "moved" || e.type === "dressed" || e.type === "faded" || e.late),
       final: events.some((e) => e.type === "won") ? events.filter((e) => e.type === "defeated").pop() : null,
       line: 0, wait: 0.12, done,
     };
@@ -195,40 +225,85 @@ const Renderer = (function () {
       return;
     }
     if (show.final && slow > 0) return;   // let the last hit breathe
-    for (const ev of show.after) { const v = views[ev.id]; if (v.alive) { v.jump = { from: ev.from, to: ev.to, t: 0 }; if (onLand) onLand(ev, 0); } }
-    const { done, after } = show;
+    for (const ev of show.after) { const v = views[ev.id]; if (v.alive) {
+      if (ev.type === "moved") v.jump = { from: ev.from, to: ev.to, t: 0 };
+      else if (ev.type === "dressed") { v.next = v.badge; v.type = v.badge = ev.to; v.squash = 1; v.dress = 1; burst(v.x, v.y, "#c79bf0", 14, 130, 7); }
+      else if (ev.type === "faded") { if (v.mark) splash(v.x + 28, v.y + 22, v.mark, 5, 50, 4); v.mark = null; }
+      else { v.mark = ev.element; v.markT = 0; }
+      if (onLand) onLand(ev, 0);
+    } }
+    const { done } = show, after = show.after.filter((e) => e.type !== "faded");
     if (after.length && !show.jumped) { show.jumped = true; show.after = []; show.wait = 0.42; return; }
     show = null;
     done();
   }
   function strike(ev) {
+    if (ev.type === "boom") {
+      const b = rockets[ev.boom];
+      b.gone = true; shake = 1;
+      if (onLand) onLand(ev, hits);
+      ring(b.x, b.y, "#ffd23d", E.BLAST_R); ring(b.x, b.y, "#f2605a", E.BLAST_R * 0.7); rays(b.x, b.y, 7);
+      ["#ffd23d", "#f2605a", "#58b8f5", "#c79bf0"].forEach((color, i) => burst(b.x, b.y, color, 9, 190 + i * 40, 8));
+      pop(b.x, b.y - 6, "BOOM!", 36, "#ffd23d", 1);
+      return;
+    }
+    if (ev.type === "missed") {
+      miss(ev);
+      if (onLand) onLand(ev, hits);
+      return;
+    }
     const v = views[ev.id], spell = SPELLS[ev.spell];
     if (ev.type === "hit" && ev.strong) hits++;
     if (onLand) onLand(ev, hits);
     if (ev.type === "defeated") {
       v.alive = false;
       if (show && show.final === ev) { slow = 0.55; zoomAt = { x: v.x, y: v.y }; burst(v.x, v.y, "#ffd23d", 22, 230, 9); }
-      ghosts.push({ type: v.type, x: v.x, y: v.y, hp: v.bar, t: 0 });
+      ghosts.push({ v, type: v.type, x: v.x, y: v.y, t: 0 });
       burst(v.x, v.y, PAPER, 10, 130, 7);
       return;
     }
     v.hp = ev.hp;
+    if (ev.trait && v.traits) v.traits.splice(v.traits.indexOf(ev.trait), 1);
     if (ev.strong) {
-      pop(v.x, v.y - 26, "10", 42, "#ffd23d", 1);
+      const at = beside(v);
+      pop(at.x, at.y, "10", 40, "#ffd23d", 0.95);
       splash(v.x, v.y, ev.spell, 20, 200, 9);
       ring(v.x, v.y, spell.color, 60); rays(v.x, v.y, 5);
       shake = 1; v.mood = "hurt"; v.moodT = 0.6; v.squash = 1;
     } else {
-      pop(v.x, v.y - 2, "Blocked!", 23, "#cfd6e4", 1.15);
-      burst(v.x, v.y - 4, "#d2cbc2", 9, 85, 7); ring(v.x, v.y, "#cfd6e4", 34);
+      // a chip still hurts a little: an orange 1. A hit that does nothing bounces off a gray shield.
+      const at = beside(v), chip = ev.damage > 0;
+      pop(at.x, at.y, chip ? "Blocked!  1" : "Blocked!", 21, chip ? "#ffb066" : "#cfd6e4", 1.2, "shield");
+      burst(v.x, v.y - 4, chip ? "#ffb066" : "#d2cbc2", chip ? 6 : 9, 85, chip ? 5 : 7); ring(v.x, v.y, chip ? "#ffb066" : "#cfd6e4", 40);
+      if (!chip) ring(v.x, v.y, "#ffffff", 56);
       v.mood = "meh"; v.moodT = 1.1; v.squash = 0.3;
     }
   }
 
+  // A line that hit nothing says so where it ended.
+  function miss(at) {
+    pop(at.x, at.y - 26, "Missed!", 25, "#ffb3a0", 1.2);
+    parts.push({ cross: true, x: at.x, y: at.y, t: 0, life: 0.9 });
+    ring(at.x, at.y, "#ffb3a0", 46); shake = Math.max(shake, 0.7);
+  }
+  // The marks, treats and fireworks as they are now, after a line was taken back.
+  function sync(state) {
+    state.enemies.forEach((e, i) => { views[i].mark = e.mark; });
+    state.bones.forEach((b, i) => { if (!b.got) treats[i].t = -1; });
+    rockets.forEach((b, i) => { b.lit = state.trails.some((t) => t.hits.some((h) => h.boom === i)); });
+    pops = []; info = null;
+  }
+  // The pup is happy about a good turn, and puzzled when nothing worked.
+  let joy = 0, puzzled = 0;
+  const cheer = (good, text) => {
+    if (good) joy = 1; else puzzled = 1;
+    if (text) pop(M.x, M.y - 44, text, 24, good ? "#ffd23d" : "#d7c9f5", 1.1);
+  };
+
   function showInfo(p) {
-    const v = views.find((n) => n.alive && Math.hypot(n.x - p.x, n.y - p.y) <= E.HIT_R + 4);
+    const v = views.find((n) => n.alive && Math.hypot(n.x - p.x, n.y - p.y) <= n.r + 4);
     if (!v) return false;
-    info = { v, text: `${creature(v.type).name}: ${E.ENEMIES[v.type].trait}`, t: 0 };
+    info = { v, text: `${creature(v.type).name}: ${(v.traits || [v.badge]).slice(0, 3).map((t) => E.ENEMIES[t].trait).join(" + ")}`, t: 0 };
     v.squash = 0.6;
     return true;
   }
@@ -254,14 +329,16 @@ const Renderer = (function () {
     }
     return runs;
   }
-  function drawTrail(trail, alpha, from) {
+  // over: only a thin, see-through line, drawn on top of the creatures so no part of it is hidden
+  function drawTrail(trail, alpha, from, over) {
     const runs = trail.runs || runsOf(trail);
     from = from || 0;
     let head = null;
     ctx.save();
     ctx.globalAlpha = alpha === undefined ? 1 : alpha;
     ctx.lineCap = ctx.lineJoin = "round";
-    for (const pass of [0, 1]) for (const run of runs) {
+    const full = ctx.globalAlpha, beat = 1 + Math.sin(time * 5) * 0.1;
+    for (const pass of over ? [2] : [0, 1, 2, 3]) for (const run of runs) {   // glow, paper edge, color, bright core
       let open = false;
       ctx.beginPath();
       for (let i = 1; i < run.pts.length; i++) {
@@ -276,8 +353,9 @@ const Renderer = (function () {
         ctx.lineTo(b.x, b.y);
       }
       const sp = SPELLS[run.spell];
-      ctx.strokeStyle = [PAPER, sp.color][pass];
-      ctx.lineWidth = [8.5, 4.6][pass];
+      ctx.globalAlpha = full * [0.34, 1, 1, 0.85][pass];
+      ctx.strokeStyle = [sp.color, PAPER, sp.color, sp.light][pass];
+      ctx.lineWidth = [21 * beat, 10.5, 6.6, 2][pass];
       ctx.stroke();
     }
     ctx.restore();
@@ -290,36 +368,95 @@ const Renderer = (function () {
     }
   }
 
-  // ---------- the ghost finger (plays the real rules on a copy of the level) ----------
-  function drawDemo(dt) {
-    if (!demo.state) Object.assign(demo, { state: E.createLevel(demo.level), cast: 0, wait: 0.7, pos: null });
-    const casts = demo.casts, [element, pts] = casts[demo.cast];
-    if (!demo.pos) { demo.pos = { x: pts[0][0], y: pts[0][1] }; demo.leg = 1; }
-    if (demo.wait > 0) demo.wait -= dt;
-    else if (demo.done) {
-      demo.done = false; demo.pos = null; demo.wait = 0.4; demo.cast++;
-      if (demo.cast >= casts.length) { demo.state = null; return; }
-      demo.pos = { x: casts[demo.cast][1][0][0], y: casts[demo.cast][1][0][1] }; demo.leg = 1;
-    } else {
-      if (demo.leg === 1 && !demo.state.cast) E.beginCast(demo.state, element, demo.pos);
-      let move = 250 * dt;
-      while (move > 0 && demo.leg < pts.length) {
-        const [tx, ty] = pts[demo.leg], d = Math.hypot(tx - demo.pos.x, ty - demo.pos.y);
-        const k = d <= move ? 1 : move / d;
-        demo.pos.x += (tx - demo.pos.x) * k; demo.pos.y += (ty - demo.pos.y) * k;
-        move -= d;
-        if (k === 1) demo.leg++;
-        E.extendCast(demo.state, demo.pos);
-      }
-      if (demo.leg >= pts.length) { E.endCast(demo.state); demo.done = true; demo.wait = 0.8; }
+  // While drawing: a bubble over the finger says what the spell is, or what it is about to become.
+  function foretell(state) {
+    const c = state.cast;
+    let next = null;
+    if (!c.reacted) {
+      const close = (o, r) => Math.hypot(o.x - c.x, o.y - c.y) < r;
+      const e = state.enemies.filter((q) => q.hp > 0 && q.mark && q.mark !== c.spell && !c.hit.has(q.id) && close(q, q.r + 46)).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+      const tile = (state.level.tiles || []).find((q, n) => q.el !== c.spell && !c.tiles.has(n) && close(q, E.TILE_R + 40));
+      let other = e ? e.mark : tile ? tile.el : null;
+      if (!other && state.level.trails) for (const t of state.trails) for (const p of t.pieces) if (!p.reacted && p.spell !== c.spell && !E.isSafe(c) && close(p.b, 40)) other = p.spell;
+      if (other) next = E.react(c.spell, other);
     }
-    for (const t of demo.state.trails) drawTrail(t, 0.42);
-    if (demo.state.cast) drawTrail(demo.state.cast, 0.45);
+    const spell = next || (c.reacted ? c.spell : null);
+    if (!spell || (!next && pops.some((q) => q.text === SPELLS[spell].name + "!"))) return;   // the big message is still up
+    const text = SPELLS[spell].name + (next ? "?" : "");
+    ctx.font = `18px ${FONT}`;
+    const w = ctx.measureText(text).width + 50, side = (q) => clamp(q, w / 2 + 6, E.W - w / 2 - 6);
+    const spots = [[c.x, c.y - 62], [c.x + 90, c.y], [c.x - 90, c.y], [c.x, c.y - 120], [c.x + 90, c.y + 60], [c.x - 90, c.y + 60]].map(([a, b]) => [side(a), b]);
+    const goal = roomy(spots, w / 2) || [side(c.x), c.y > 110 ? c.y - 62 : c.y + 72];
+    c.bubble = c.bubble || { x: goal[0], y: goal[1] };      // glides, so it never jumps about
+    c.bubble.x += (goal[0] - c.bubble.x) * 0.22; c.bubble.y += (goal[1] - c.bubble.y) * 0.22;
+    const { x, y } = c.bubble;
+    ctx.save(); ctx.globalAlpha = next ? 0.86 : 1;
+    ctx.fillStyle = PAPER; ctx.strokeStyle = SPELLS[spell].color; ctx.lineWidth = 4; if (next) ctx.setLineDash([7, 6]);
+    ctx.beginPath(); roundRect(x - w / 2, y - 18, w, 36, 16); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
+    stamp(sprite("icon" + spell, () => Art.SPELL_ICON[spell], BADGE_BOX), x - w / 2 + 21, y, 0.68, 0.68, 0, next ? 0.86 : 1);
+    ctx.fillStyle = INK; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(text, x - w / 2 + 40, y + 1);
+    ctx.restore();
+  }
+
+  // ---------- the ghost paw (plays the real rules on a copy of the level) ----------
+  // Before every line it taps the element on the wheel. Levels of two turns show both.
+  function startDemo(state) {
+    if (!state.level.solution || !state.level.solution.length) return;
+    endDemo();
+    demo = { level: state.level, home: state.enemies.map((e) => ({ x: e.x, y: e.y, mark: e.mark, gone: e.hp <= 0 })) };
+    rewind();
+  }
+  function rewind() {
+    const casts = demo.level.solution.flatMap((turn, t) => turn.map(([el, pts], i) => ({ el, pts, turn: t, first: !i, last: i === turn.length - 1 })));
+    Object.assign(demo, { state: E.createLevel(demo.level), casts, n: 0, step: "wait", wait: 0.7, pos: { x: E.MAGE.x + 46, y: E.MAGE.y - 40 }, el: demo.level.elements[0] });
+    lookLike(demo.state.enemies.map((e) => ({ x: e.x, y: e.y, mark: e.mark, gone: false })));
+    if (demo.level.solution.length > 1) pop(M.x, M.y - 76, "Turn 1", 27, "#fffdf6", 1.3);
+  }
+  const lookLike = (list) => list.forEach((q, i) => { const v = views[i]; if (v) { v.x = q.x; v.y = q.y; v.mark = q.mark; v.faded = q.gone; } });
+  function endDemo() { if (demo) { lookLike(demo.home); views.forEach((v) => { v.faded = false; }); } demo = null; }
+  function drawDemo(dt) {
+    const d = demo, c = d.casts[d.n];
+    const go = (x, y, speed) => {      // true once the paw is there
+      const far = Math.hypot(x - d.pos.x, y - d.pos.y), k = far <= speed * dt ? 1 : speed * dt / far;
+      d.pos.x += (x - d.pos.x) * k; d.pos.y += (y - d.pos.y) * k;
+      return k === 1;
+    };
+    let press = false;
+    if (d.wait > 0) { d.wait -= dt; press = d.step === "tapped"; }
+    else if (d.step === "wait") d.step = wheel.items.length > 1 ? "wheel" : "home";
+    else if (d.step === "wheel") {
+      const it = wheel.items.find((q) => q.el === c.el), a = it.home;
+      if (go(wheel.x + Math.cos(a) * wheel.r * 0.62, wheel.y + Math.sin(a) * wheel.r * 0.62, 330)) { d.el = c.el; d.step = "tapped"; d.wait = 0.5; ring(d.pos.x, d.pos.y, SPELLS[c.el].color, 34); }
+    } else if (d.step === "tapped") d.step = "home";
+    else if (d.step === "home") { if (go(E.MAGE.x, E.MAGE.y, 380)) { d.step = "draw"; d.leg = 1; E.beginCast(d.state, c.el, d.pos); } }
+    else if (d.step === "draw") {
+      const at = c.pts[d.leg], [tx, ty] = Array.isArray(at) ? at : [d.state.enemies[at.e].x, d.state.enemies[at.e].y];
+      if (go(tx, ty, 250)) d.leg++;
+      E.extendCast(d.state, d.pos);
+      if (d.leg >= c.pts.length) {
+        E.endCast(d.state); d.step = "ended"; d.wait = c.last ? 0.9 : 0.35;
+        const all = d.level.elements, from = all.indexOf(d.el);     // the wand moves on by itself, as in the game
+        d.el = all.map((_, i) => all[(from + i) % all.length]).find((el) => !d.state.used.includes(el)) || d.el;
+      }
+    } else if (d.step === "ended") {
+      d.n++;
+      if (c.last) {
+        E.endTurn(d.state);
+        if (d.n < d.casts.length) pop(M.x, M.y - 76, "Turn " + (c.turn + 2), 27, "#fffdf6", 1.3);
+        for (const e of d.state.enemies) if (!e.hp && views[e.id] && !views[e.id].faded) burst(e.x, e.y, PAPER, 8, 110, 6);
+        lookLike(d.state.enemies.map((e) => ({ x: e.x, y: e.y, mark: e.mark, gone: e.hp <= 0 })));
+        d.step = "wait"; d.wait = d.n < d.casts.length ? 1.1 : 1.4;
+        if (d.n >= d.casts.length) d.step = "over";
+      } else d.step = "wait";
+    } else if (d.step === "over") { rewind(); return; }
+    d.state.enemies.forEach((e, i) => { if (views[i]) views[i].mark = e.hp ? e.mark : null; });
+    for (const t of d.state.trails) drawTrail(t, 0.5);
+    if (d.state.cast) drawTrail(d.state.cast, 0.55);
     ctx.save();
-    ctx.globalAlpha = 0.75;
-    ctx.translate(demo.pos.x, demo.pos.y);
-    ctx.fillStyle = SPELLS[casts[demo.cast][0]].color;
-    ctx.beginPath(); ctx.arc(0, 0, 12, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.85;
+    ctx.translate(d.pos.x, d.pos.y); if (press) ctx.scale(0.86, 0.86);
+    ctx.fillStyle = SPELLS[d.n < d.casts.length ? d.casts[d.n].el : d.el].color;
+    ctx.beginPath(); ctx.arc(0, 0, press ? 17 : 12, 0, TAU); ctx.fill();
     const hand = Art.path("M-6 2C-6 -6 6 -6 6 2V18L16 21C22 23 22 28 21 33L18 45H-6L-15 31C-17 26 -11 23 -6 28Z");
     ctx.lineJoin = "round"; ctx.fillStyle = PAPER; ctx.strokeStyle = INK; ctx.lineWidth = 3;
     ctx.fill(hand); ctx.stroke(hand);
@@ -340,8 +477,11 @@ const Renderer = (function () {
     ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
   }
   // Health bar with the trait badge: the badge is how players tell creatures apart, so it is big.
-  function bar(type, hp, x, y) {
-    const w = 37, left = x + 1;
+  function bar(v, hp, x, y) {
+    const badges = v.traits && v.traits.length ? v.traits : [v.badge];
+    if (badges.length > 1 || v.boss) { manyBadges(v, badges, hp, x, y); return; }
+    const type = badges[0], w = 37, left = x + 1;
+    hp *= 10 / v.max;
     const pill = (g, color) => { ctx.fillStyle = color; ctx.beginPath(); roundRect(left - g - 8, y - 4.5 - g, w + 8 + g * 2, 9 + g * 2, 4.5 + g); ctx.fill(); };
     pill(4, PAPER); pill(2.2, INK); pill(0, "#f3e4c4");
     if (hp > 0.05) {
@@ -350,6 +490,63 @@ const Renderer = (function () {
       ctx.fillStyle = "#bdf583"; ctx.beginPath(); roundRect(left + 2, y - 3.1, Math.max(2, f - 5), 2.6, 1.3); ctx.fill();
     }
     stamp(sprite("badge" + type, () => Art.badge(type), BADGE_BOX), left - 23, y - 1, 0.84, 0.84);
+  }
+  // Double badges stand side by side over a longer bar. A boss shows all of its badges: the
+  // first two are open, the others wait their turn.
+  function manyBadges(v, badges, hp, x, y) {
+    const n = badges.length, w = v.boss ? 96 : 50, f = clamp(hp / v.max, 0, 1), top = v.boss ? y - 8 : y;
+    ctx.fillStyle = PAPER; ctx.beginPath(); roundRect(x - w / 2 - 4, top - 1, w + 8, 16, 8); ctx.fill();
+    ctx.fillStyle = INK; ctx.beginPath(); roundRect(x - w / 2 - 2, top + 1, w + 4, 12, 6); ctx.fill();
+    ctx.fillStyle = "#6fd12c"; ctx.beginPath(); roundRect(x - w / 2, top + 3, Math.max(6, w * f), 8, 4); ctx.fill();
+    ctx.fillStyle = INK;
+    for (let i = 1; i < v.max / 10; i++) ctx.fillRect(x - w / 2 + w * i / (v.max / 10) - 1, top + 3, 2, 8);
+    const gap = v.boss ? 31 : 33;
+    badges.forEach((type, i) => {
+      const open = !v.boss || i < 2, k = open ? 0.82 : 0.56, bx = x + (i - (n - 1) / 2) * gap;
+      stamp(sprite("badge" + type, () => Art.badge(type), BADGE_BOX), bx, top - 13 + (open ? Math.sin(time * 3 + i) * 1.2 * (v.boss ? 1 : 0) : 3), k, k, 0, open ? 1 : 0.72);
+    });
+  }
+  // Treats, walls, puddles and fireworks
+  const TILE_BOX = { w: 76, h: 60, ox: 38, oy: 30 }, BLOCK_BOX = { w: 44, h: 40, ox: 22, oy: 20 }, BONE_BOX = { w: 64, h: 40, ox: 32, oy: 20 }, ROCKET_BOX = { w: 60, h: 74, ox: 30, oy: 36 };
+  function drawFloor(state) {
+    for (const t of state.level.tiles || []) {
+      const p = 1 + Math.sin(time * 2.4 + t.x) * 0.025;
+      stamp(sprite("tile" + t.el, Extras.TILE[t.el], TILE_BOX), t.x, t.y, p, 2 - p);
+    }
+    for (const b of rockets) if (!b.gone) {     // everyone inside this ring gets hit
+      ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(time * 0.25);
+      ctx.fillStyle = "rgba(255,226,120,.13)"; ctx.beginPath(); ctx.arc(0, 0, E.BLAST_R, 0, TAU); ctx.fill();
+      ctx.setLineDash([10, 11]); ctx.lineCap = "round"; ctx.lineWidth = 3.4; ctx.strokeStyle = b.lit ? "#ff7a45" : "rgba(255,253,246,.85)"; ctx.stroke();
+      ctx.restore();
+    }
+  }
+  function drawWalls(state) {
+    for (const [x1, y1, x2, y2] of state.level.walls || []) {
+      const l = Math.hypot(x2 - x1, y2 - y1), n = Math.max(1, Math.round(l / 19)), sp = sprite("block" + land, Extras.BLOCK[land] || Extras.BLOCK[1], BLOCK_BOX);
+      const list = Array.from({ length: n + 1 }, (_, i) => [x1 + (x2 - x1) * i / n, y1 + (y2 - y1) * i / n, i]);
+      if (y2 < y1) list.reverse();
+      for (const [x, y] of list) ground(x, y + 11, 15);
+      for (const [x, y, i] of list) stamp(sp, x, y, i % 2 ? 0.92 : -0.92, i % 3 ? 0.92 : 0.86);
+    }
+  }
+  function drawThings(dt) {
+    treats.forEach((b, i) => {
+      if (b.t > 0.5) return;
+      if (b.t < 0) {
+        const s = 0.8 + Math.sin(time * 3 + i) * 0.03;
+        ground(b.x, b.y + 15, 15);
+        stamp(sprite("bone", Extras.bone, BONE_BOX), b.x, b.y - 2 + Math.sin(time * 2.6 + i * 1.3) * 2.4, s, s, -0.35 + Math.sin(time * 1.7 + i) * 0.08);
+        return;
+      }
+      b.t += dt; const q = clamp(b.t / 0.5, 0, 1), k = q * q;      // home to the pup
+      stamp(sprite("bone", Extras.bone, BONE_BOX), b.x + (M.x - b.x) * k, b.y + (M.y + 10 - b.y) * k - Math.sin(q * Math.PI) * 40, 0.8 - q * 0.35, 0.8 - q * 0.35, q * 7);
+    });
+    for (const b of rockets) if (!b.gone) {
+      ground(b.x, b.y + 27, 15);
+      const s = 0.82, a = b.lit ? Math.sin(time * 34) * 0.07 : Math.sin(time * 1.8 + b.x) * 0.04;
+      stamp(sprite("rocket", Extras.rocket, ROCKET_BOX), b.x, b.y - 3, s, s, a);
+      if (b.lit && Math.random() < 0.5) splash(b.x + 19, b.y - 3, "fire", 1, 60, 5);
+    }
   }
   const BADGE_BOX = { w: 60, h: 60, ox: 30, oy: 30 };
   function wolfArrow(e) {
@@ -403,15 +600,25 @@ const Renderer = (function () {
     const cracked = v.type === "rock" && v.hp <= 5;
     sy *= Math.max(0.02, up);
     const sp = face(v.type, mood, cracked);
-    const feet = flies ? 0 : 32, y = v.y + hop + lunge * 26;
-    ground(v.x, v.y + 33 + lunge * 26, (flies ? 20 : 30) * (1 + hop / 90));
-    stamp(sp, v.x, y + feet * (1 - sy), sx, sy, lunge * 0.12);
+    const big = v.boss ? 1.62 : 1;
+    if (v.dress > 0) { v.dress -= dt * 3; sx *= Math.cos(Math.max(0, v.dress) * Math.PI * 2); }
+    const feet = (flies ? 0 : 32) * big, y = v.y + hop + lunge * 26;
+    ground(v.x, v.y + 33 * big + lunge * 26, (flies ? 20 : 30) * big * (1 + hop / 90));
+    sx *= big; sy *= big;
+    stamp(sp, v.x, y + feet * (1 - sy / big), sx, sy, lunge * 0.12);
     if (up < 0.9) return;
-    bar(v.type, v.bar, v.x, y - 45);
+    if (v.boss) stamp(sprite("crown", Extras.crown, BADGE_BOX), v.x + 4, y - 62, 1, 1, Math.sin(time * 2) * 0.05);
+    bar(v, v.bar, v.x, v.boss ? y - 78 : y - 45);
+    if (v.next) {     // the badge it will wear next turn
+      ctx.save(); ctx.translate(v.x - 33, y + 19);
+      stamp(sprite("swap", Extras.swap, TILE_BOX), 0, 0, 0.95, 0.95, Math.sin(time * 2) * 0.25);
+      ctx.restore();
+      stamp(sprite("badge" + v.next, () => Art.badge(v.next), BADGE_BOX), v.x - 33, y + 40, 0.5, 0.5);
+    }
     if (v.mark) {
       v.markT = Math.min(1, v.markT + dt * 5);   // lands like a rubber stamp
       const pulse = (1 + Math.sin(time * 4 + v.seed) * 0.05) * (1 + (1 - v.markT) * 1.6);
-      ctx.save(); ctx.translate(v.x + 28, y + 22); ctx.scale(pulse, pulse);
+      ctx.save(); ctx.translate(v.x + 28 * (v.boss ? 1.7 : 1), y + 22 * (v.boss ? 1.6 : 1)); ctx.scale(pulse, pulse);
       for (const [r, col] of [[14.5, PAPER], [12.5, INK], [10, SPELLS[v.mark].slice]]) { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill(); }
       ctx.scale(0.58, 0.58); Art.draw(ctx, Art.ELEMENT[v.mark]);
       ctx.restore();
@@ -419,10 +626,10 @@ const Renderer = (function () {
   }
   function drawGhostEnemy(g) {   // paper flip, then pop
     const t = g.t / 0.6, flip = Math.cos(t * Math.PI * 3);
-    const grow = t < 0.75 ? 1 + t * 0.25 : 1.2 + (t - 0.75) * 2;
+    const grow = (t < 0.75 ? 1 + t * 0.25 : 1.2 + (t - 0.75) * 2) * (g.v.boss ? 1.6 : 1);
     const sp = face(g.type, "hurt", false);
     stamp(sp, g.x, g.y - Math.sin(Math.min(1, t) * Math.PI) * 22, flip * grow, grow, 0, t < 0.75 ? 1 : Math.max(0, 1 - (t - 0.75) * 4));
-    if (t < 0.6) bar(g.type, g.hp * Math.max(0, 1 - t * 3), g.x, g.y - 45);
+    if (t < 0.6) bar(g.v, 0, g.x, g.y - (g.v.boss ? 78 : 45));
   }
 
   // ---------- the hero ----------
@@ -431,12 +638,15 @@ const Renderer = (function () {
   const MAGE_BOX = { w: 156, h: 160, ox: 66, oy: 12 };
   function drawMage(element, dt) {
     mageCast = Math.max(0, mageCast - dt * 3);
+    joy = Math.max(0, joy - dt * 0.9); puzzled = Math.max(0, puzzled - dt * 1.1);
     const b = Math.sin(time * 2.6) * 0.014 + Math.sin(mageCast * Math.PI) * 0.07;
+    const jump = calm.matches ? 0 : Math.abs(Math.sin(joy * Math.PI * 3)) * 20 * Math.min(1, joy * 2), tilt = calm.matches ? 0 : Math.sin(puzzled * Math.PI) * 0.13;
+    ctx.save(); ctx.translate(M.x, M.y + 60 - jump); ctx.rotate(tilt); ctx.translate(-M.x, -M.y - 60);
     const sp = sprite("mage" + element, () => Art.mage(element, { tail: false }), MAGE_BOX);
     const px = M.x - 5, py = M.y - 6 + 120 * 0.88 * b, tail = Art.mageTail;
     stamp(sp, px, py, 0.88 * (1 + b), 0.88 * (1 - b));
     // the tail wags, and faster when a spell flies
-    wag += dt * (6 + mageCast * 16 + (show ? 9 : 0));
+    wag += dt * (6 + mageCast * 16 + (show ? 9 : 0) + joy * 22);
     ctx.save(); ctx.translate(px + tail.x * 0.88, py + tail.y * 0.88 * (1 - b)); ctx.rotate(Math.sin(wag) * 0.17);
     stamp(sprite("tail", () => tail.shapes, TAIL_BOX), 0, 0, 0.88, 0.88);
     ctx.restore();
@@ -447,6 +657,7 @@ const Renderer = (function () {
       ctx.strokeStyle = PAPER; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r); ctx.lineTo(Math.cos(a) * (r + 6), Math.sin(a) * (r + 6)); ctx.stroke();
       ctx.strokeStyle = SPELLS[element].slice; ctx.lineWidth = 3.6; ctx.stroke();
     }
+    ctx.restore();
     ctx.restore();
   }
   // ---------- the element wheel ----------
@@ -564,7 +775,9 @@ const Renderer = (function () {
     }
 
     const alive = views.filter((v) => v.alive).sort((a, b) => a.y - b.y);
-    if (!show) for (const v of alive) wolfArrow(state.enemies[v.id]);
+    drawFloor(state);
+    drawWalls(state);
+    if (!show) for (const v of alive) if (!v.faded) wolfArrow((demo && demo.state ? demo.state : state).enemies[v.id]);
 
     const quiet = state.level.trails ? 1 : 0.62;   // early levels: lines do not touch each other yet
     let sparkAt = null;
@@ -580,7 +793,12 @@ const Renderer = (function () {
       if (state.cast) drawTrail(state.cast);
     }
 
-    for (const v of alive) drawEnemy(v, dt);
+    drawThings(dt);
+    for (const v of alive) {
+      if (v.faded) { ctx.save(); ctx.globalAlpha = 0.28; stamp(face(v.type, "hurt", false), v.x, v.y, 1, 1, 0, 0.28); ctx.restore(); } else drawEnemy(v, dt);
+    }
+    if (show) show.lines.forEach((l, i) => { if (i >= show.line) drawTrail(l.trail, 0.7, l.at, true); });
+    else { for (const t of state.trails) drawTrail(t, 0.7, 0, true); if (state.cast) drawTrail(state.cast, 0.8, 0, true); }
     if (attackT >= 0) attackT += dt;
     for (const g of ghosts) g.t += dt;
     ghosts = ghosts.filter((g) => g.t < 0.6);
@@ -589,11 +807,12 @@ const Renderer = (function () {
       if (Math.random() < 0.7) splash(sparkAt.x, sparkAt.y, sparkAt.spell, 1, 40, 5.5);
       spark(sparkAt.x, sparkAt.y, sparkAt.spell, 10);
     }
-    drawMage(view.element, dt);
-    drawWheel(view.element, dt, state);
+    drawMage(demo && demo.el || view.element, dt);
+    drawWheel(demo && demo.el || view.element, dt, demo && demo.state || state);
     if (state.cast) {
       if (state.cast.live && Math.random() < 0.35) splash(state.cast.x, state.cast.y, state.cast.spell, 1, 26, 3.6);
       spark(state.cast.x, state.cast.y, state.cast.spell);
+      if (state.cast.live) foretell(state);
     }
 
     for (const p of parts) {
@@ -633,10 +852,10 @@ const Renderer = (function () {
       const t = p.t / p.life, grow = p.t < 0.12 ? 0.5 + p.t / 0.12 * 0.7 : 1 + Math.max(0, 0.2 - (p.t - 0.12) * 2);
       ctx.save();
       ctx.globalAlpha = t > 0.7 ? Math.max(0, (1 - t) / 0.3) : 1;
-      const half = p.text.length * p.size * 0.32 + 4;
-      ctx.translate(clamp(p.x, half, E.W - half), p.y - 22 * t);
+      ctx.translate(p.x, p.y - 8 * t);
       ctx.scale(grow, grow);
-      label(p.text, 0, 0, p.size, p.color);
+      if (p.icon) { ctx.save(); ctx.translate(-p.half + 12, 0); stamp(sprite("badgeguard", () => Art.badge("guard"), BADGE_BOX), 0, 0, 0.52, 0.52); ctx.restore(); }
+      label(p.text, p.icon ? 12 : 0, 0, p.size, p.color);
       ctx.restore();
     }
     pops = pops.filter((p) => p.t < p.life);
@@ -660,6 +879,6 @@ const Renderer = (function () {
 
   return {
     attach, resize, toBoard, toScreen, setLevel, setWheel, wheel, wheelAt, onEvents, play, showInfo, frame,
-    attack: () => { attackT = 0; }, refuse: () => { wheel.no = 1; }, startHere,
+    sync, cheer, say: (x, y, text) => pop(x, y, text, 25, "#ffd23d", 1.5), showDemo: startDemo, get demo() { return demo; }, attack: () => { attackT = 0; }, refuse: () => { wheel.no = 1; }, startHere,
   };
 })();

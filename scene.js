@@ -12,7 +12,19 @@ const Scene = (function () {
     { id: 2, name: "Sundrop Canyon", from: 11, to: 20, sign: "#ffa95c", ground: "#efcb8b", shadow: "168,104,44", welcome: "Warm sand, tall rocks and brand new faces.",
       path: [92, 118, 236, 310, 236, 195, 98, 108, 222, 300] },
   ];
-  const landOf = (level) => (LANDS.find((l) => level >= l.from && level <= l.to) || LANDS[LANDS.length - 1]).id;
+  // Thirty levels fill one map, called a book. Every book has the same three lands in another
+  // light, so levels 31 to 60 are the second book. "tint" is the CSS filter of each
+  // land, on the map and on its boards.
+  const PER_BOOK = 30;
+  const BOOKS = [
+    { name: "Book 1", tint: ["none", "none", "none"], lands: LANDS.map((l) => [l.name, l.welcome]) },
+  ];
+  const bookOf = (level) => Math.floor((level - 1) / PER_BOOK);
+  const chapterOf = (level) => Math.floor((level - 1) / 10) + 1;       // 1 to 12, one for every land in every book
+  const spotOf = (level) => nodes[(level - 1) % PER_BOOK];
+  const tintOf = (level) => (BOOKS[bookOf(level)] || BOOKS[0]).tint[landOf(level) - 1];
+  const paintBook = (el, book) => { for (const { land, cv } of el.world ? el.world.parts : []) cv.style.filter = BOOKS[book].tint[land - 1]; };
+  const landOf = (level) => Math.floor((level - 1) / 10) % 3 + 1;
 
   // Colours are lists: [in shade, body, in the light]
   const LEAF = {
@@ -1003,7 +1015,7 @@ const Scene = (function () {
     const order = (jobs) => jobs.sort((p, q) => Math.abs(p.land - (first || 1)) - Math.abs(q.land - (first || 1)));
     if (el.world && el.world.closed === closed) { order(el.world.jobs); return el.world.ready; }
     const wide = el.clientWidth || Math.min(430, innerWidth), u = Math.min(2.7, Math.sqrt(13.4e6 / (390 * MAP_H)), Math.max(1.6, (wide * (window.devicePixelRatio || 1)) / 390));
-    const top = Math.max(0, topFor(closed) - 60), tall = Math.round(MAP_H * u), jobs = [], world = el.world = { closed, jobs };
+    const top = Math.max(0, topFor(closed) - 60), tall = Math.round(MAP_H * u), jobs = [], parts = [], world = el.world = { closed, jobs, parts };
     el.innerHTML = ""; el.style.overflow = "hidden"; el.style.background = closed ? "#dff0fa" : LANDS[0].ground;
     const things = layout();
     LANDS.forEach((l, i) => {
@@ -1012,7 +1024,7 @@ const Scene = (function () {
       const cv = document.createElement("canvas"), full = Math.min(tall, z + 1);      // one pixel of overlap hides the seam
       cv.width = Math.round(390 * u); cv.height = full - a;
       cv.style.cssText = `position:absolute;left:0;width:100%;top:${(a / tall) * 100}%;height:${((full - a) / tall) * 100}%;opacity:0;transition:opacity .25s`;
-      el.append(cv); jobs.push({ land: l.id, cv, go: paint(cv, a / u, full / u, u, closed, things) });
+      el.append(cv); parts.push({ land: l.id, cv }); jobs.push({ land: l.id, cv, go: paint(cv, a / u, full / u, u, closed, things) });
     });
     order(jobs);
     world.ready = new Promise((done) => {
@@ -1028,7 +1040,7 @@ const Scene = (function () {
   }
 
   // The ribbon signs at the border of each land, as SVG so they sit on top of the travelled road.
-  const signs = (lastOut) => LANDS.filter((l) => !lastOut || l.from <= lastOut).map((l) => {
+  const signs = (lastOut, book) => LANDS.map((l, i) => Object.assign({}, l, { name: BOOKS[book || 0].lands[i][0] })).filter((l) => !lastOut || l.from <= lastOut).map((l) => {
     const y = l.from === 1 ? N(1).y + 104 : N(l.from).y + 70, half = l.name.length * 6 + 26, { S, P } = Art;
     return `<g transform="translate(195 ${y})">${Art.group([
       S(`M${-half - 20} -9H${-half + 12}V19H${-half - 20}L${-half - 11} 5ZM${half + 20} -9H${half - 12}V19H${half + 20}L${half + 11} 5Z`, l.sign, 3),
@@ -1073,7 +1085,7 @@ const Scene = (function () {
   }
 
   return {
-    LANDS, WORLDS: LANDS, landOf, board, forest: (cv, o) => board(cv, Object.assign({}, o, { land: 1 })), ambient,
+    LANDS, WORLDS: LANDS, BOOKS, PER_BOOK, bookOf, chapterOf, spotOf, tintOf, paintBook, landOf, board, forest: (cv, o) => board(cv, Object.assign({}, o, { land: 1 })), ambient,
     MAP_H, nodes, road, along, topFor, signs, mountWorld,
   };
 })();

@@ -1,7 +1,7 @@
 /* The title page. Every rule lives inside .landing, and every class starts with l- */
-.landing { overflow: hidden; background: #2c2a86; touch-action: manipulation; perspective: 1100px; perspective-origin: 50% 40%; }
+.landing { overflow: hidden; overflow: clip; background: #2c2a86; touch-action: manipulation; perspective: 1100px; perspective-origin: 50% 40%; }
 .landing .l-probe { position: absolute; visibility: hidden; width: 0; height: 0; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
-.landing .l-title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }   /* for screen readers; the logo is a picture */
+.landing .l-title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; overflow: clip; clip-path: inset(50%); }   /* for screen readers; the logo is a picture */
 .landing .ly { position: absolute; left: 50%; top: 0; width: 0; height: 0; pointer-events: none; transform-origin: 0 var(--floor); will-change: transform; }
 .landing canvas { position: absolute; display: block; pointer-events: none; }
 .landing .l-line svg { position: absolute; top: 0; overflow: visible; }
